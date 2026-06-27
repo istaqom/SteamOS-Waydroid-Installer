@@ -57,24 +57,31 @@ else
 	cleanup_exit
 fi
 
-# Clone binder
-git clone $BINDER_AUR $BINDER_DIR &> /dev/null
-if [ $? -eq 0 ]
+# Clone binder - only needed on SteamOS 3.7.
+# SteamOS 3.8 onwards already ships binder in the kernel so there is no need to
+# build the binder_linux-dkms AUR package (this also avoids pulling from the AUR).
+if awk "BEGIN {exit ! ($STEAMOS_VERSION == $BASE_VERSION)}"
 then
-	echo Binder AUR has been successfully cloned! Proceed to the next step.
-else
-	echo Error cloning the binder repo! Trying the binder github mirror.
-	rm -rf $BINDER_DIR
-	git clone --branch binder_linux-dkms --single-branch $BINDER_GITHUB $BINDER_DIR &> /dev/null
-
+	git clone $BINDER_AUR $BINDER_DIR &> /dev/null
 	if [ $? -eq 0 ]
 	then
-		echo Binder has been successfully cloned! Proceed to the next step.
+		echo Binder AUR has been successfully cloned! Proceed to the next step.
 	else
-		echo Error cloning the binder repo. Both AUR and github mirror failed!
+		echo Error cloning the binder repo! Trying the binder github mirror.
 		rm -rf $BINDER_DIR
-		cleanup_exit
+		git clone --branch binder_linux-dkms --single-branch $BINDER_GITHUB $BINDER_DIR &> /dev/null
+
+		if [ $? -eq 0 ]
+		then
+			echo Binder has been successfully cloned! Proceed to the next step.
+		else
+			echo Error cloning the binder repo. Both AUR and github mirror failed!
+			rm -rf $BINDER_DIR
+			cleanup_exit
+		fi
 	fi
+else
+	echo SteamOS $STEAMOS_VERSION already ships binder in the kernel - skipping binder AUR clone.
 fi
 
 # unlock the readonly and initialize keyring using the devmode method
@@ -145,10 +152,43 @@ then
 elif awk "BEGIN {exit ! ($STEAMOS_VERSION > $BASE_VERSION)}"
 then
 
+	# SteamOS 3.8 onwards - installing cage from the pacman repo pulls in the older
+	# wlroots0.18 which downgrades libdisplay-info (.so.3 -> .so.2). The older .so.2
+	# breaks the Plasma Wayland session and Desktop Mode gets stuck looping back to
+	# Game Mode. Workaround - back up the current libdisplay-info .so.3 before the
+	# cage install, then restore it afterwards so .so.2 (needed by cage / wlroots0.18)
+	# and .so.3 (needed by the Plasma desktop) can coexist on disk.
+	LIBDISPLAY_BACKUP=$(mktemp -d)
+	cp -a /usr/lib/libdisplay-info.so.3* $LIBDISPLAY_BACKUP/ 2> /dev/null
+
 	# ok lets install additional packages from pacman repo
 	echo -e "$current_password\n" | sudo -S pacman -S --noconfirm cage wlr-randr &>> $LOGFILE
+	CAGE_RESULT=$?
 
-	if [ $? -eq 0 ]
+	# restore libdisplay-info .so.3 so Desktop Mode keeps working - do this regardless
+	# of the cage install result so we never leave the system with a broken Desktop Mode.
+	echo Restoring libdisplay-info.so.3 to keep Desktop Mode working.
+	if ls $LIBDISPLAY_BACKUP/libdisplay-info.so.3* &> /dev/null
+	then
+		echo -e "$current_password\n" | sudo -S cp -a $LIBDISPLAY_BACKUP/libdisplay-info.so.3* /usr/lib/
+	else
+		# no backup found (libdisplay-info was probably already downgraded by a
+		# previous run) - fetch a fresh copy from the pacman cache instead.
+		echo Backup of libdisplay-info.so.3 not found. Fetching it from the pacman repo.
+		echo -e "$current_password\n" | sudo -S pacman -Sw --noconfirm libdisplay-info &>> $LOGFILE
+		LIBDISPLAY_PKG=$(ls -t /var/cache/pacman/pkg/libdisplay-info-*.zst 2> /dev/null | head -n1)
+		if [ -n "$LIBDISPLAY_PKG" ]
+		then
+			tar -C $LIBDISPLAY_BACKUP -I zstd -xf "$LIBDISPLAY_PKG" &> /dev/null
+			echo -e "$current_password\n" | sudo -S cp -a $LIBDISPLAY_BACKUP/usr/lib/libdisplay-info.so.3* /usr/lib/ 2> /dev/null
+		else
+			echo Warning - could not restore libdisplay-info.so.3. Desktop Mode may be broken.
+		fi
+	fi
+	echo -e "$current_password\n" | sudo -S ldconfig
+	rm -rf $LIBDISPLAY_BACKUP
+
+	if [ $CAGE_RESULT -eq 0 ]
 	then
 		echo cage has been installed!
 	else
