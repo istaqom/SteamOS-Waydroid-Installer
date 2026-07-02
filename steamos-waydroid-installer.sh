@@ -152,41 +152,30 @@ then
 elif awk "BEGIN {exit ! ($STEAMOS_VERSION > $BASE_VERSION)}"
 then
 
-	# SteamOS 3.8 onwards - installing cage from the pacman repo pulls in the older
-	# wlroots0.18 which downgrades libdisplay-info (.so.3 -> .so.2). The older .so.2
-	# breaks the Plasma Wayland session and Desktop Mode gets stuck looping back to
-	# Game Mode. Workaround - back up the current libdisplay-info .so.3 before the
-	# cage install, then restore it afterwards so .so.2 (needed by cage / wlroots0.18)
-	# and .so.3 (needed by the Plasma desktop) can coexist on disk.
-	LIBDISPLAY_BACKUP=$(mktemp -d)
-	cp -a /usr/lib/libdisplay-info.so.3* $LIBDISPLAY_BACKUP/ 2> /dev/null
-
-	# ok lets install additional packages from pacman repo
+	# SteamOS 3.8 onwards - cage from pacman pulls wlroots0.18 which downgrades
+	# libdisplay-info (.so.3 -> .so.2) and breaks the Plasma Wayland desktop session.
+	# Copying .so.3 files back is not enough; pacman must reinstall the package so
+	# libdisplay-info.so and related symlinks point at .so.3 again.
 	echo -e "$current_password\n" | sudo -S pacman -S --noconfirm cage wlr-randr &>> $LOGFILE
 	CAGE_RESULT=$?
 
-	# restore libdisplay-info .so.3 so Desktop Mode keeps working - do this regardless
-	# of the cage install result so we never leave the system with a broken Desktop Mode.
-	echo Restoring libdisplay-info.so.3 to keep Desktop Mode working.
-	if ls $LIBDISPLAY_BACKUP/libdisplay-info.so.3* &> /dev/null
+	echo Restoring libdisplay-info for Desktop Mode.
+	echo "*** pacman reinstall libdisplay-info ***" &>> $LOGFILE
+	echo -e "$current_password\n" | sudo -S pacman -S --noconfirm libdisplay-info --overwrite '*' &>> $LOGFILE
+	LIBDISPLAY_RESULT=$?
+	echo -e "$current_password\n" | sudo -S ldconfig &>> $LOGFILE
+
+	if [ $LIBDISPLAY_RESULT -eq 0 ] && readlink /usr/lib/libdisplay-info.so 2> /dev/null | grep -q 'libdisplay-info.so.3'
 	then
-		echo -e "$current_password\n" | sudo -S cp -a $LIBDISPLAY_BACKUP/libdisplay-info.so.3* /usr/lib/
+		echo libdisplay-info restored. Desktop Mode symlinks look correct.
+	elif [ $LIBDISPLAY_RESULT -eq 0 ]
+	then
+		echo libdisplay-info package reinstalled but symlink check was inconclusive.
+		echo If Desktop Mode still loops, run ~/Android_Waydroid/fix-desktop-mode.sh
 	else
-		# no backup found (libdisplay-info was probably already downgraded by a
-		# previous run) - fetch a fresh copy from the pacman cache instead.
-		echo Backup of libdisplay-info.so.3 not found. Fetching it from the pacman repo.
-		echo -e "$current_password\n" | sudo -S pacman -Sw --noconfirm libdisplay-info &>> $LOGFILE
-		LIBDISPLAY_PKG=$(ls -t /var/cache/pacman/pkg/libdisplay-info-*.zst 2> /dev/null | head -n1)
-		if [ -n "$LIBDISPLAY_PKG" ]
-		then
-			tar -C $LIBDISPLAY_BACKUP -I zstd -xf "$LIBDISPLAY_PKG" &> /dev/null
-			echo -e "$current_password\n" | sudo -S cp -a $LIBDISPLAY_BACKUP/usr/lib/libdisplay-info.so.3* /usr/lib/ 2> /dev/null
-		else
-			echo Warning - could not restore libdisplay-info.so.3. Desktop Mode may be broken.
-		fi
+		echo Warning - could not reinstall libdisplay-info. Desktop Mode may be broken.
+		echo If Desktop Mode loops, run ~/Android_Waydroid/fix-desktop-mode.sh
 	fi
-	echo -e "$current_password\n" | sudo -S ldconfig
-	rm -rf $LIBDISPLAY_BACKUP
 
 	if [ $CAGE_RESULT -eq 0 ]
 	then
@@ -241,6 +230,7 @@ cp extras/Android_Waydroid_Cage.sh \
 	extras/Waydroid-Toolbox.sh \
 	extras/Waydroid-Updater.sh \
 	extras/apply-anti-detection.sh \
+	extras/fix-desktop-mode.sh \
 	extras/waydroid_base.prop \
 	extras/android_spoof.prop \
 	extras/androidtv_spoof.prop \
