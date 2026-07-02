@@ -89,24 +89,67 @@ download_image () {
 	echo -e "$current_password\n" | sudo -S rm $dest_zip
 }
 
+# merge a key=value into /var/lib/waydroid/waydroid.cfg [properties]
+set_waydroid_cfg_property () {
+	local key="$1"
+	local val="$2"
+	local cfg="/var/lib/waydroid/waydroid.cfg"
+
+	if [ ! -f "$cfg" ]
+	then
+		echo "[properties]" | sudo tee "$cfg" > /dev/null
+	fi
+
+	if sudo grep -q "^${key}=" "$cfg" 2> /dev/null
+	then
+		echo -e "$current_password\n" | sudo -S sed -i "s|^${key}=.*|${key}=${val}|" "$cfg"
+	elif sudo grep -q '^\[properties\]' "$cfg" 2> /dev/null
+	then
+		echo -e "$current_password\n" | sudo -S sed -i "/^\[properties\]/a ${key}=${val}" "$cfg"
+	else
+		printf '\n[properties]\n%s=%s\n' "$key" "$val" | sudo tee -a "$cfg" > /dev/null
+	fi
+}
+
+apply_props_file_to_waydroid_cfg () {
+	local propfile="$1"
+
+	while IFS= read -r line || [ -n "$line" ]
+	do
+		line="${line%%#*}"
+		line="$(echo "$line" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+		[ -z "$line" ] && continue
+
+		key="$(echo "$line" | cut -d= -f1 | tr -d ' ')"
+		val="$(echo "$line" | cut -d= -f2- | sed 's/^[[:space:]]*//')"
+		[ -z "$key" ] && continue
+
+		set_waydroid_cfg_property "$key" "$val"
+	done < "$propfile"
+}
+
 # apply custom config for controller detection, root and fingerprint spoof
 apply_android_custom_config () {
 
-	# waydroid_base.prop - controller config and disable root
-	echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-	cat extras/waydroid_base.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
+	# Props must be written to waydroid.cfg and regenerated with waydroid upgrade --offline.
+	# Appending to waydroid_base.prop alone does not override userdebug/test-keys from the ROM.
+	echo Applying device and anti-detection properties via waydroid.cfg.
 
-	# waydroid_base.prop fingerprint spoof - check if A11 or A13 and apply the spoof accordingly
+	apply_props_file_to_waydroid_cfg extras/waydroid_base.prop
+	apply_props_file_to_waydroid_cfg extras/anti_detection.prop
+
 	if [ "$Android_Choice" == "A13_NO_GAPPS" ] || [ "$Android_Choice" == "A13_GAPPS" ] || [ "$Android_Choice" == "A13_CUSTOM" ]
 	then
-		echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-		cat extras/android_spoof.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
+		apply_props_file_to_waydroid_cfg extras/android_spoof.prop
 
-	else [ "$Android_Choice" == "TV13_NO_GAPPS" ] || [ "$Android_Choce" == "TV13_GAPPS" ]
+	elif [ "$Android_Choice" == "TV13_NO_GAPPS" ] || [ "$Android_Choice" == "TV13_GAPPS" ]
+	then
 		echo TV13.
-		echo "" | sudo tee -a /var/lib/waydroid/waydroid_base.prop > /dev/null
-		cat extras/androidtv_spoof.prop | sudo tee -a /var/lib/waydroid/waydroid_base.prop
+		apply_props_file_to_waydroid_cfg extras/androidtv_spoof.prop
 	fi
+
+	echo Regenerating waydroid_base.prop from waydroid.cfg.
+	echo -e "$current_password\n" | sudo -S waydroid upgrade --offline
 }
 
 # install arm translation layer from casualsnek / aleasto waydroid_script

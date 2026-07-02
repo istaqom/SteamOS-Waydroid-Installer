@@ -1,0 +1,21 @@
+##########################################################################
+# Extra props to reduce root / emulator / modified-system detection.
+# These must be applied via waydroid.cfg (not waydroid_base.prop alone).
+##########################################################################
+
+# Lineage userdebug ROMs often expose these; AppSealing (Cookie Run, etc.) checks them.
+ro.build.type=user
+ro.secure=1
+
+# Emulator indicators commonly checked by game security SDKs.
+ro.kernel.qemu=0
+ro.boot.qemu=0
+ro.hardware.egl=mesa
+
+# Verified boot / locked bootloader appearance.
+ro.boot.verifiedbootstate=green
+ro.boot.flash.locked=1
+ro.boot.vbmeta.device_state=locked
+
+# Root-related props.
+persist.sys.root_access=0

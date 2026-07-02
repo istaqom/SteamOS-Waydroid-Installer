@@ -240,6 +240,11 @@ echo -e "$current_password\n" | sudo -S chown root:root /etc/sudoers.d/zzzzzzzz-
 cp extras/Android_Waydroid_Cage.sh \
 	extras/Waydroid-Toolbox.sh \
 	extras/Waydroid-Updater.sh \
+	extras/apply-anti-detection.sh \
+	extras/waydroid_base.prop \
+	extras/android_spoof.prop \
+	extras/androidtv_spoof.prop \
+	extras/anti_detection.prop \
 	extras/fake_wifi \
 	extras/fake_touch \
 	~/Android_Waydroid

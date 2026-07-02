@@ -20,11 +20,14 @@ echo add | tee /sys/devices/virtual/input/input*/event*/uevent
 # disable initial device setup via ADB
 waydroid shell pm disable com.google.android.setupwizard
 
-# shizuku root
+# shizuku root - skipped in game-safe mode (triggers modified-system detection)
+if [ ! -f /home/deck/Android_Waydroid/game_safe_mode ]
+then
 waydroid shell -- sh -c "if [ -f /storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh ]
 then
 	/storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh
 	fi"
+fi
 
 # mantis gamepad pro
 waydroid shell -- sh -c "if [ -f /sdcard/Android/data/app.mantispro.gamepad/files/buddyNew.sh ]
@@ -42,13 +45,16 @@ then
 waydroid shell -- cmd media_session volume --stream 3 --set 15
 
 # no data permission hack to circumvent the scoped storage permission issue
-# Thanks to PrimeOS
+# Thanks to PrimeOS - skipped in game-safe mode (world-writable paths trigger AppSealing)
+if [ ! -f /home/deck/Android_Waydroid/game_safe_mode ]
+then
 waydroid shell -- sh -c "chmod 777 -R /sdcard/Android
 chmod 777 -R /sdcard/Android/obb
 chmod 777 -R /sdcard/Android/data
 chmod 777 -R /data/media/0/Android
 chmod 777 -R /data/media/0/Android/obb
 chmod 777 -R /data/media/0/Android/data"
+fi
 
 # Xbox Wireless Controller spoofing for CoD Mobile to work without 3rd party controller mapping (mantis etc)
 if [ -f /home/deck/Android_Waydroid/spoofing/classes.dex ]

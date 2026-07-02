@@ -21,6 +21,7 @@ Choice=$(zenity --width 850 --height 400 --list --radiolist --multiple --title "
 	FALSE GPU "Change the GPU config - GBM or MINIGBM."\
 	FALSE LAUNCHER "Add Android Waydroid Cage launcher to Game Mode."\
 	FALSE NETWORK "Reinitialize firewall configuration - use this when WIFI is not working."\
+	FALSE ANTIDETECT "Apply anti-detection fixes for games like Cookie Run: Kingdom."\
 	FALSE UNINSTALL "Choose this to uninstall Waydroid and revert any changes made."\
 	TRUE EXIT "***** Exit the Waydroid Toolbox *****")
 
@@ -176,6 +177,11 @@ then
 	steamos-add-to-steam /home/deck/Android_Waydroid/Android_Waydroid_Cage.sh
 	sleep 5
 	zenity --warning --title "Waydroid Toolbox" --text "Android Waydroid Cage launcher has been added to Game Mode!" --width 450 --height 75
+
+elif [ "$Choice" == "ANTIDETECT" ]
+then
+	/home/deck/Android_Waydroid/apply-anti-detection.sh
+	zenity --warning --title "Waydroid Toolbox" --text "Anti-detection fixes applied!\n\nFully stop and restart Waydroid, then try your game again.\n\nNote: game-safe mode is now on (skips chmod 777 and Shizuku at boot)." --width 500 --height 120
 
 elif [ "$Choice" == "UNINSTALL" ]
 then
